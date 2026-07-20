@@ -1,4 +1,4 @@
-# tf-mod-aws-vpc-endpoint — SCOPE
+# terraform-aws-vpc-endpoint — SCOPE
 
 Composite module for an AWS PrivateLink VPC endpoint — Interface (ENI-backed),
 Gateway (S3/DynamoDB), or Gateway Load Balancer type. It owns the endpoint plus
@@ -23,20 +23,20 @@ The module manages **all** of the following (allow-list):
 
 Referenced by `id`/`arn`, never created here:
 
-- VPC — `vpc_id` (from `tf-mod-aws-vpc`)
-- Subnets (Interface) — `subnet_ids` (from `tf-mod-aws-vpc`, private tier)
-- Route tables (Gateway) — `route_table_ids` (from `tf-mod-aws-vpc`)
-- Security groups (Interface) — `security_group_ids` (from `tf-mod-aws-security-group`)
+- VPC — `vpc_id` (from `terraform-aws-vpc`)
+- Subnets (Interface) — `subnet_ids` (from `terraform-aws-vpc`, private tier)
+- Route tables (Gateway) — `route_table_ids` (from `terraform-aws-vpc`)
+- Security groups (Interface) — `security_group_ids` (from `terraform-aws-security-group`)
 - Target service — `service_name` (AWS service or a partner/self PrivateLink service)
 
 ## Consumes
 
 | Input | Type | Source module |
 |---|---|---|
-| `vpc_id` | `string` (VPC id) | `tf-mod-aws-vpc` |
-| `subnet_ids` | `map(string)` (private subnet ids, caller-labeled) | `tf-mod-aws-vpc` |
-| `route_table_ids` | `map(string)` (route table ids, caller-labeled) | `tf-mod-aws-vpc` |
-| `security_group_ids` | `map(string)` (SG ids, caller-labeled) | `tf-mod-aws-security-group` |
+| `vpc_id` | `string` (VPC id) | `terraform-aws-vpc` |
+| `subnet_ids` | `map(string)` (private subnet ids, caller-labeled) | `terraform-aws-vpc` |
+| `route_table_ids` | `map(string)` (route table ids, caller-labeled) | `terraform-aws-vpc` |
+| `security_group_ids` | `map(string)` (SG ids, caller-labeled) | `terraform-aws-security-group` |
 | `service_name` | `string` (e.g. `com.amazonaws.<region>.s3`) | AWS service / PrivateLink provider |
 | `policy` | `string` (JSON resource policy) | inline `jsonencode(...)` / `aws_iam_policy_document` |
 
@@ -59,11 +59,11 @@ EC2 actions with a condition on `ec2:Vpc` (target VPC ARN) for least privilege.
 ## AWS Prerequisites
 
 - **No service-linked role** required for endpoints.
-- **VPC + subnets/route tables** must exist (`tf-mod-aws-vpc`). Interface
+- **VPC + subnets/route tables** must exist (`terraform-aws-vpc`). Interface
   endpoints place an ENI in each provided subnet and should target the **private**
   tier; private DNS requires `enable_dns_support` + `enable_dns_hostnames` on the
   VPC (both set by the VPC module).
-- **Security groups** (Interface) wire from `tf-mod-aws-security-group`; allow
+- **Security groups** (Interface) wire from `terraform-aws-security-group`; allow
   inbound 443 from the consuming subnets.
 - **Service availability:** the target `service_name` must be offered in the
   Region (Interface) — most AWS services are; Gateway endpoints exist only for

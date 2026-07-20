@@ -39,15 +39,15 @@ Whether it's a star, a professional connection, or a coffee, every gesture helps
 
 ## 🗺️ Where this fits in the family
 
-`tf-mod-aws-vpc-endpoint` sits in the **networking** layer. It consumes `vpc_id`, `subnet_ids` and `route_table_ids` from `tf-mod-aws-vpc` and (for Interface endpoints) `security_group_ids` from `tf-mod-aws-security-group`, then provides a private path to AWS services such as those fronted by `tf-mod-aws-s3-bucket` and `tf-mod-aws-dynamodb`, or any partner/self-hosted PrivateLink service.
+`terraform-aws-vpc-endpoint` sits in the **networking** layer. It consumes `vpc_id`, `subnet_ids` and `route_table_ids` from `terraform-aws-vpc` and (for Interface endpoints) `security_group_ids` from `terraform-aws-security-group`, then provides a private path to AWS services such as those fronted by `terraform-aws-s3-bucket` and `terraform-aws-dynamodb`, or any partner/self-hosted PrivateLink service.
 
 ```mermaid
 flowchart LR
- vpc["tf-mod-aws-vpc<br/>vpc_id + subnet_ids + route_table_ids"]
- sg["tf-mod-aws-security-group<br/>(Interface 443 ingress)"]
- vpce["tf-mod-aws-vpc-endpoint<br/>(PrivateLink: Interface / Gateway / GWLB)"]
- s3["tf-mod-aws-s3-bucket"]
- ddb["tf-mod-aws-dynamodb"]
+ vpc["terraform-aws-vpc<br/>vpc_id + subnet_ids + route_table_ids"]
+ sg["terraform-aws-security-group<br/>(Interface 443 ingress)"]
+ vpce["terraform-aws-vpc-endpoint<br/>(PrivateLink: Interface / Gateway / GWLB)"]
+ s3["terraform-aws-s3-bucket"]
+ ddb["terraform-aws-dynamodb"]
  svc["AWS service / partner PrivateLink<br/>(service_name)"]
 
  vpc -->|"vpc_id / subnet_ids / route_table_ids"| vpce
@@ -65,7 +65,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
- subgraph mod["tf-mod-aws-vpc-endpoint"]
+ subgraph mod["terraform-aws-vpc-endpoint"]
  ep["aws_vpc_endpoint.this<br/>(keystone)<br/>vpc_id + service_name + type + Name tag"]
  sub["aws_vpc_endpoint_subnet_association.this<br/>for_each subnet_ids (Interface / GWLB)"]
  sga["aws_vpc_endpoint_security_group_association.this<br/>for_each security_group_ids (Interface)"]
@@ -130,9 +130,9 @@ Least-privilege actions the **Terraform execution identity** needs to manage thi
 
 - **No service-linked role** is required for VPC endpoints.
 - **No account opt-in** is required for AWS-owned services. For a **partner / self-hosted PrivateLink** service, the endpoint may enter `pendingAcceptance` until the service owner (or `auto_accept` for same-account services) accepts the connection — watch the `state` output.
-- **VPC + subnets / route tables must exist** (`tf-mod-aws-vpc`). The endpoint is **regional and VPC-scoped** — it must be created in the same Region as the VPC, subnets, route tables and security groups it wires into, and the target `service_name` must be offered in that Region.
-- **Private DNS requires `enable_dns_support` + `enable_dns_hostnames`** on the VPC (both set by `tf-mod-aws-vpc`). Without them, `private_dns_enabled = true` will fail for an Interface endpoint.
-- **Security groups (Interface)** wire from `tf-mod-aws-security-group` and should allow inbound **443** from the consuming subnets. If `security_group_ids` is empty, AWS associates the VPC **default** security group — supply an explicit, least-privilege group instead.
+- **VPC + subnets / route tables must exist** (`terraform-aws-vpc`). The endpoint is **regional and VPC-scoped** — it must be created in the same Region as the VPC, subnets, route tables and security groups it wires into, and the target `service_name` must be offered in that Region.
+- **Private DNS requires `enable_dns_support` + `enable_dns_hostnames`** on the VPC (both set by `terraform-aws-vpc`). Without them, `private_dns_enabled = true` will fail for an Interface endpoint.
+- **Security groups (Interface)** wire from `terraform-aws-security-group` and should allow inbound **443** from the consuming subnets. If `security_group_ids` is empty, AWS associates the VPC **default** security group — supply an explicit, least-privilege group instead.
 - **Service shape:** Gateway endpoints exist **only** for **S3 and DynamoDB**; everything else is an Interface (or, for inline-appliance forwarding, GatewayLoadBalancer) endpoint.
 - **Region.** Do **not** set a `region` variable; the caller's provider configuration selects the Region. There is **no `us-east-1` global-resource constraint** for VPC endpoints — they are not a CloudFront/WAF/ACM-class global resource.
 - **Quotas** (per [Amazon VPC quotas](https://docs.aws.amazon.com/vpc/latest/userguide/amazon-vpc-limits.html), all adjustable via Service Quotas):
@@ -146,7 +146,7 @@ Least-privilege actions the **Terraform execution identity** needs to manage thi
 ## 📁 Module Structure
 
 ```
-tf-mod-aws-vpc-endpoint/
+terraform-aws-vpc-endpoint/
 ├── providers.tf # required_providers (aws >= 6.0, < 7.0); no provider block; region/wiring notes
 ├── variables.tf # name → vpc_id → service_name → vpc_endpoint_type → config → policy → associations → tags → timeouts
 ├── main.tf # aws_vpc_endpoint.this + subnet/SG/route-table associations (for_each) + policy (for_each)
@@ -159,11 +159,11 @@ tf-mod-aws-vpc-endpoint/
 
 ## ⚙️ Quick Start
 
-Smallest working call — an **Interface** endpoint to Secrets Manager, wired from `tf-mod-aws-vpc` and `tf-mod-aws-security-group`:
+Smallest working call — an **Interface** endpoint to Secrets Manager, wired from `terraform-aws-vpc` and `terraform-aws-security-group`:
 
 ```hcl
 module "secretsmanager_endpoint" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-endpoint?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-vpc-endpoint?ref=v1.0.0"
 
   name              = "casey-secretsmanager"
   vpc_id            = module.vpc.vpc_id
@@ -195,10 +195,10 @@ module "secretsmanager_endpoint" {
 
 | Input | Type | Source module |
 |---|---|---|
-| `vpc_id` | `string` (VPC id) | `tf-mod-aws-vpc` |
-| `subnet_ids` | `map(string)` (private subnet ids, caller-labeled) | `tf-mod-aws-vpc` |
-| `route_table_ids` | `map(string)` (route table ids, caller-labeled) | `tf-mod-aws-vpc` |
-| `security_group_ids` | `map(string)` (SG ids, caller-labeled) | `tf-mod-aws-security-group` |
+| `vpc_id` | `string` (VPC id) | `terraform-aws-vpc` |
+| `subnet_ids` | `map(string)` (private subnet ids, caller-labeled) | `terraform-aws-vpc` |
+| `route_table_ids` | `map(string)` (route table ids, caller-labeled) | `terraform-aws-vpc` |
+| `security_group_ids` | `map(string)` (SG ids, caller-labeled) | `terraform-aws-security-group` |
 | `service_name` | `string` (e.g. `com.amazonaws.<region>.s3`) | AWS service / PrivateLink provider |
 | `policy` | `string` (JSON) | inline `jsonencode(...)` or `aws_iam_policy_document` |
 
@@ -234,7 +234,7 @@ module "secretsmanager_endpoint" {
 
 ```hcl
 module "s3_endpoint" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-endpoint?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-vpc-endpoint?ref=v1.0.0"
 
   name              = "casey-s3-gw"
   vpc_id            = module.vpc.vpc_id
@@ -254,7 +254,7 @@ module "s3_endpoint" {
 
 ```hcl
 module "ecr_api_endpoint" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-endpoint?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-vpc-endpoint?ref=v1.0.0"
 
   name              = "casey-ecr-api"
   vpc_id            = module.vpc.vpc_id
@@ -284,7 +284,7 @@ provider "aws" {
 }
 
 module "tagged_endpoint" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-endpoint?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-vpc-endpoint?ref=v1.0.0"
 
   name              = "casey-tagged" # applied as the Name tag; wins over any Name key in var.tags
   vpc_id            = module.vpc.vpc_id
@@ -309,7 +309,7 @@ module "tagged_endpoint" {
 
 ```hcl
 module "s3_endpoint_scoped" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-endpoint?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-vpc-endpoint?ref=v1.0.0"
 
   name              = "casey-s3-scoped"
   vpc_id            = module.vpc.vpc_id
@@ -350,7 +350,7 @@ data "aws_iam_policy_document" "ddb_endpoint" {
 }
 
 module "dynamodb_endpoint" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-endpoint?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-vpc-endpoint?ref=v1.0.0"
 
   name              = "casey-ddb-gw"
   vpc_id            = module.vpc.vpc_id
@@ -367,7 +367,7 @@ module "dynamodb_endpoint" {
 
 ```hcl
 module "s3_endpoint_multi_rt" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-endpoint?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-vpc-endpoint?ref=v1.0.0"
 
   name              = "casey-s3-allrt"
   vpc_id            = module.vpc.vpc_id
@@ -389,7 +389,7 @@ module "s3_endpoint_multi_rt" {
 
 ```hcl
 module "interface_pinned_ip" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-endpoint?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-vpc-endpoint?ref=v1.0.0"
 
   name              = "casey-sts-pinned"
   vpc_id            = module.vpc.vpc_id
@@ -412,7 +412,7 @@ module "interface_pinned_ip" {
 
 ```hcl
 module "interface_dualstack" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-endpoint?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-vpc-endpoint?ref=v1.0.0"
 
   name              = "casey-logs-dualstack"
   vpc_id            = module.vpc.vpc_id
@@ -438,7 +438,7 @@ module "interface_dualstack" {
 # VPC traffic uses a Gateway endpoint for the same service. Requires private DNS on
 # AND a pre-existing gateway endpoint for the service.
 module "s3_interface_for_onprem" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-endpoint?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-vpc-endpoint?ref=v1.0.0"
 
   name                = "casey-s3-onprem"
   vpc_id              = module.vpc.vpc_id
@@ -461,7 +461,7 @@ module "s3_interface_for_onprem" {
 
 ```hcl
 module "partner_endpoint" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-endpoint?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-vpc-endpoint?ref=v1.0.0"
 
   name              = "casey-vendor-api"
   vpc_id            = module.vpc.vpc_id
@@ -484,7 +484,7 @@ module "partner_endpoint" {
 # service_region is the SERVICE's Region, NOT the module's deployment Region
 # (which stays provider-inherited).
 module "cross_region_endpoint" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-endpoint?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-vpc-endpoint?ref=v1.0.0"
 
   name              = "casey-xregion-sqs"
   vpc_id            = module.vpc.vpc_id # in, say, us-east-1
@@ -503,7 +503,7 @@ module "cross_region_endpoint" {
 
 ```hcl
 module "gwlb_endpoint" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-endpoint?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-vpc-endpoint?ref=v1.0.0"
 
   name              = "casey-inspection"
   vpc_id            = module.vpc.vpc_id
@@ -523,7 +523,7 @@ module "gwlb_endpoint" {
 # A VPC endpoint must live in the same Region as its VPC. There is NO us-east-1 global
 # constraint here — pass whichever provider points at the VPC's Region.
 module "eu_s3_endpoint" {
-  source    = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-endpoint?ref=v1.0.0"
+  source    = "git::https://github.com/microsoftexpert/terraform-aws-vpc-endpoint?ref=v1.0.0"
   providers = { aws = aws.eu_west_1 }
 
   name              = "casey-eu-s3"
@@ -543,7 +543,7 @@ module "eu_s3_endpoint" {
 # keeps the AWS full-access default; an EXPLICIT broad policy below is the documented
 # opt-out — flag it in review and justify it in your root module.
 module "open_s3_endpoint" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-endpoint?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-vpc-endpoint?ref=v1.0.0"
 
   name              = "casey-s3-open" # non-prod / lab only
   vpc_id            = module.vpc.vpc_id
@@ -565,7 +565,7 @@ module "open_s3_endpoint" {
 ```hcl
 # Networking foundation
 module "vpc" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-vpc?ref=v1.0.0"
   name   = "casey-core"
   cidr   = "10.0.0.0/16"
   #... private subnets, route tables, flow logs; enable_dns_support + enable_dns_hostnames on
@@ -573,7 +573,7 @@ module "vpc" {
 
 # Least-privilege SG for Interface endpoints — 443 inbound from the app subnets
 module "endpoint_sg" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-security-group?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-security-group?ref=v1.0.0"
   name   = "casey-vpce-https"
   vpc_id = module.vpc.vpc_id
 
@@ -584,7 +584,7 @@ module "endpoint_sg" {
 
 # Free, route-backed Gateway endpoint to S3, scoped to one bucket
 module "s3_endpoint" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-endpoint?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-vpc-endpoint?ref=v1.0.0"
 
   name              = "casey-s3-gw"
   vpc_id            = module.vpc.vpc_id
@@ -606,7 +606,7 @@ module "s3_endpoint" {
 
 # ENI-backed Interface endpoint to Secrets Manager with private DNS
 module "secretsmanager_endpoint" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc-endpoint?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-vpc-endpoint?ref=v1.0.0"
 
   name              = "casey-secretsmanager"
   vpc_id            = module.vpc.vpc_id
@@ -689,7 +689,7 @@ module "secretsmanager_endpoint" {
 - **`tags` ↔ `tags_all` ↔ `default_tags`:** `var.tags` is applied to the endpoint; `tags_all` is the provider-computed merge of resource tags over provider `default_tags`, with **resource tags winning** on key conflict. `default_tags` is configured in the caller's provider block — **never** inside this module. The association and policy sub-resources are **not taggable**.
 - **`var.name` → `Name` tag.** An endpoint has no native name argument; `var.name`, when set, is merged in as the `Name` tag and **overrides** any `Name` key supplied in `var.tags`.
 - **Eventual consistency.** EC2 control-plane changes can lag briefly — a freshly created endpoint, ENI, or prefix-list route may not be immediately visible to a separate Describe call. In-graph dependencies make this transparent within a single apply, but a partner endpoint may legitimately sit in `pendingAcceptance` until accepted.
-- **Destroy ordering (ENIs).** An Interface endpoint owns one ENI per associated subnet. Those ENIs must be released before the subnets/VPC can be deleted; deleting the endpoint frees them. The resource graph deletes associations and policy first, then the endpoint, so `tf-mod-aws-vpc` can subsequently tear down its subnets — but an **out-of-band** dependency (a leftover ENI, a route still referencing the prefix list) can produce a `DependencyViolation`.
+- **Destroy ordering (ENIs).** An Interface endpoint owns one ENI per associated subnet. Those ENIs must be released before the subnets/VPC can be deleted; deleting the endpoint frees them. The resource graph deletes associations and policy first, then the endpoint, so `terraform-aws-vpc` can subsequently tear down its subnets — but an **out-of-band** dependency (a leftover ENI, a route still referencing the prefix list) can produce a `DependencyViolation`.
 - **Gateway prefix list.** A Gateway endpoint exposes a **managed prefix list** (`prefix_list_id`) and service `cidr_blocks`; reference the prefix list in security-group egress rules rather than hard-coding S3/DynamoDB CIDRs.
 - **us-east-1 globals:** N/A. VPC endpoints are regional and VPC-scoped — **no** region-pinned provider alias is ever required, unlike CloudFront / WAFv2-CLOUDFRONT / ACM-for-CloudFront.
 
@@ -711,7 +711,7 @@ Secure-by-default posture and every opt-out, explicitly:
 > A VPC endpoint holds **no data at rest**, so encryption-at-rest defaults are N/A — the security posture here is the **private network path** plus the **least-privilege endpoint policy** and **explicit security group**. Document each opt-out (especially the broad policy in Example 14) in your root module so reviewers can see what was loosened.
 
 Other principles:
-- **One composite, one keystone.** The endpoint owns only what is meaningless without it — its associations and its policy. The VPC, subnets, route tables and security groups it references are authored by `tf-mod-aws-vpc` / `tf-mod-aws-security-group`.
+- **One composite, one keystone.** The endpoint owns only what is meaningless without it — its associations and its policy. The VPC, subnets, route tables and security groups it references are authored by `terraform-aws-vpc` / `terraform-aws-security-group`.
 - **`for_each`, never `count`,** for every association and the policy — keyed by stable caller labels so re-pointing one association (or adding the policy) never churns the rest of the plan.
 - **Standalone association resources**, not inline arguments — stable, granular diffs and no provider ownership conflict.
 - **One module, three endpoint types** via a validated `vpc_endpoint_type`; the variable schema gates which association inputs apply.
@@ -765,7 +765,7 @@ tags_all = { "DataClass" = "confidential", "Environment" = "prod", "Name" = "cas
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | Endpoint stuck in `pendingAcceptance` | Partner/self PrivateLink service requires acceptance | Have the service owner accept it, or set `auto_accept = true` for same-account services |
-| Private DNS not resolving to the endpoint | VPC missing `enable_dns_support` / `enable_dns_hostnames`, or `private_dns_enabled = false` | Enable both on the VPC (`tf-mod-aws-vpc` sets them); confirm `private_dns_enabled = true` |
+| Private DNS not resolving to the endpoint | VPC missing `enable_dns_support` / `enable_dns_hostnames`, or `private_dns_enabled = false` | Enable both on the VPC (`terraform-aws-vpc` sets them); confirm `private_dns_enabled = true` |
 | `InvalidServiceName` / service not found | `service_name` not offered in this Region, or wrong type (e.g. Gateway for a non-S3/DynamoDB service) | Resolve the exact name via the `aws_vpc_endpoint_service` data source; Gateway is S3/DynamoDB only |
 | Perpetual diff on subnets / SGs / route tables | Inline arguments set on `aws_vpc_endpoint` *and* the standalone associations | Use only the module's association maps; never the inline arguments |
 | Connections work but access is unexpectedly denied | Endpoint `policy` is more restrictive than the caller's IAM | Widen the endpoint policy or confirm both IAM and the endpoint policy allow the action |
@@ -786,7 +786,7 @@ tags_all = { "DataClass" = "confidential", "Environment" = "prod", "Name" = "cas
 - [Control access to VPC endpoints with endpoint policies](https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-access.html)
 - [Amazon VPC quotas](https://docs.aws.amazon.com/vpc/latest/userguide/amazon-vpc-limits.html)
 - Terraform: [`aws_vpc_endpoint`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_endpoint) · [`aws_vpc_endpoint_subnet_association`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_endpoint_subnet_association) · [`aws_vpc_endpoint_security_group_association`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_endpoint_security_group_association) · [`aws_vpc_endpoint_route_table_association`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_endpoint_route_table_association) · [`aws_vpc_endpoint_policy`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_endpoint_policy)
-- Sibling modules: `tf-mod-aws-vpc`, `tf-mod-aws-security-group`, `tf-mod-aws-s3-bucket`, `tf-mod-aws-dynamodb`, `tf-mod-aws-route53-resolver`
+- Sibling modules: `terraform-aws-vpc`, `terraform-aws-security-group`, `terraform-aws-s3-bucket`, `terraform-aws-dynamodb`, `terraform-aws-route53-resolver`
 - Module internals: `SCOPE.md`
 
 ---
